@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="21 EMA">
+<meta name="theme-color" content="#0f1626">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Στρατηγική 21 EMA</title>
+<!--
+  Κανόνας A (ίδιος με το χάρτινο bot και την εφαρμογή του Mac, Γράφημα_21EMA/grafima_21ema.py):
+  BTC μέσα όταν το ημερήσιο κλείσιμο (00:00 UTC) είναι πάνω από τον 21 EMA· ETH μόνο όταν ΚΑΙ το ETH ΚΑΙ το BTC είναι πάνω.
+  Spot, χωρίς μόχλευση, χωρίς stop, κόστος 0,15% ανά αγορά/πώληση. Οι τιμές έρχονται απευθείας από το δημόσιο Binance
+  στη συσκευή· κανένα κλειδί, καμία συναλλαγή, τίποτα δεν στέλνεται αλλού. Δεν είναι επενδυτική συμβουλή.
+-->
+<style>
+:root{--bg:#0f1626;--card:#172238;--line:#2a3a5c;--txt:#e8edf7;--dim:#93a1bd;--up:#26d28c;--down:#f05c5c;--ema:#ffbe3c}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:hidden}
+.wrap{max-width:1280px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin:0 0 12px}
+h1{font-size:21px;line-height:1.15;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 10px}
+h3{font-size:14px;margin:16px 0 8px;color:var(--dim);font-weight:600}
+.sub{color:var(--dim);margin:0;font-size:13px}
+#refresh{flex:none;background:var(--ema);color:#1a1300;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;min-height:44px}
+#refresh:disabled{opacity:.55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:1000px){.grid{grid-template-columns:minmax(380px,430px) minmax(0,1fr);grid-template-areas:"st ch" "tr ch"}.g-st{grid-area:st}.g-ch{grid-area:ch}.g-tr{grid-area:tr}.wrap{padding-left:22px;padding-right:22px}}
+table{border-collapse:collapse;width:100%}
+.status td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.status td:first-child{color:var(--dim);width:42%}
+.status tr.entry td:first-child{color:var(--up);font-weight:700}
+.status tr.exit td:first-child{color:var(--down);font-weight:700}
+.badge{display:inline-block;padding:2px 12px;border-radius:999px;font-weight:700}
+.badge.in{background:rgba(38,210,140,.18);color:var(--up)}
+.badge.out{background:rgba(255,190,60,.18);color:var(--ema)}
+.up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}
+.stats{font-size:13px;white-space:nowrap}
+.stats th{color:var(--dim);font-weight:600;text-align:right;padding:6px 7px;border-bottom:1px solid var(--line)}
+.stats td{text-align:right;padding:6px 7px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.stats th:first-child,.stats td:first-child,.stats th:nth-child(2),.stats td:nth-child(2){text-align:left}
+.trades th,.trades td{padding:5px 5px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hint{color:var(--dim);font-size:12px;margin:4px 0 0}
+@media(min-width:760px){.hint{display:none}}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
+.bar button{background:transparent;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;min-height:36px}
+.bar button.on{background:var(--ema);color:#1a1300;border-color:var(--ema);font-weight:700}
+.info{color:var(--dim);font-size:12px;min-height:36px;font-variant-numeric:tabular-nums;margin:0 0 4px}
+.legend{color:var(--dim);font-size:12px;margin:6px 0 0;display:flex;gap:6px 14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:10px;margin-right:5px;border-radius:2px;vertical-align:middle}
+.fig{width:100%}
+svg{width:100%;display:block;background:#101a2e;border-radius:10px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+ul{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
+.foot{color:var(--dim);font-size:13px}
+#stale{display:none;background:#5a1f1f;border:1px solid var(--down);color:#fff;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-weight:600}
+#msg{color:var(--dim)}
+</style></head><body><div class="wrap">
+<div class="top">
+  <div><h1>Στρατηγική A — 21 EMA</h1>
+  <p class="sub" id="upd">Φορτώνω…</p></div>
+  <button id="refresh" type="button">Ανανέωση</button>
+</div>
+<div id="stale"></div>
+<div class="card" id="msg">Φορτώνω τα ημερήσια κεριά BTC και ETH από το Binance…</div>
+<div id="coins"></div>
+<div class="card" id="statsCard" hidden><h2>Τι έβγαλε ο κανόνας ως τώρα</h2>
+<p class="sub" style="margin-bottom:10px">Υπολογισμός τώρα, από τα ίδια δεδομένα, με κόστος 0,15% σε κάθε αγορά και κάθε πώληση. Κάθε περίοδος ξεκινά με μετρητά.</p>
+<div class="scroll" id="stats"></div>
+<p class="hint">Σύρε τον πίνακα δεξιά για όλες τις στήλες.</p>
+<ul class="foot">
+<li>Κερδοφόρες συναλλαγές από το 2018: <span id="wins"></span>. Πολλές μικρές ζημιές, λίγες μεγάλες άνοδοι.</li>
+<li>Αγορά και πώληση υπολογίζονται στην τιμή κλεισίματος της ημέρας του σήματος, όπως στα backtests και στο χάρτινο bot· στην πράξη η εκτέλεση γίνεται λίγο αργότερα.</li>
+<li>Το αποτέλεσμα αλλάζει πολύ αν η εκτέλεση γίνει άλλη ώρα ή μία μέρα αργότερα (ειδικά στο ETH από το 2022).</li>
+<li>Τα χρόνια από το 2024 έχουν χρησιμοποιηθεί πολλές φορές για επιλογή κανόνων· καθαρός έλεγχος είναι μόνο το χάρτινο bot από 16/10/2026.</li>
+<li>Οι τιμές έρχονται απευθείας από το δημόσιο Binance σε αυτή τη συσκευή· καμία συναλλαγή, κανένα κλειδί.</li>
+<li>Δεν είναι επενδυτική συμβουλή.</li></ul></div>
+</div>
+<script>
+{
+const EMA_N = 21, COST = 0.0015, COINS = ["BTC", "ETH"], START_MS = 1502928000000, WARMUP = 30, DAY = 86400000;
+const PERIODS = [["από 2018", "2018-01-01"], ["από 2022", "2022-01-01"], ["από 2024", "2024-01-01"],
+                 ["από 16/10/2026 (αρχή χάρτινου bot)", "2026-10-16"]];
+const NAMES = {BTC: "Bitcoin (BTC)", ETH: "Ethereum (ETH) — μόνο όταν και το BTC είναι πάνω από τον 21 EMA του"};
+const $ = id => document.getElementById(id);
+
+// ---------- μορφοποίηση ----------
+function gr(x, dec = 0) {  // ελληνική γραφή: 65.002,50
+  const s = Math.abs(x).toFixed(dec), parts = s.split(".");
+  const i = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (x < 0 && +s !== 0 ? "-" : "") + i + (parts[1] ? "," + parts[1] : "");
+}
+const pct = (x, dec = 1) => (x >= 0 ? "+" : "−") + gr(Math.abs(x) * 100, dec) + "%";
+const p2 = n => String(n).padStart(2, "0");
+const dmy = (t, full) => { const d = new Date(t); return p2(d.getUTCDate()) + "/" + p2(d.getUTCMonth() + 1) + "/" + (full ? d.getUTCFullYear() : String(d.getUTCFullYear()).slice(2)); };
+function athens(ms, withYear) {
+  try {
+    const p = {};
+    for (const x of new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Athens", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(new Date(ms))) p[x.type] = x.value;
+    return p.day + "/" + p.month + (withYear ? "/" + p.year : "") + " " + p.hour + ":" + p.minute;
+  } catch (e) { const d = new Date(ms); return p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + (withYear ? "/" + d.getFullYear() : "") + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()); }
+}
+
+// ---------- δεδομένα (Binance, με αποθήκευση των κλεισμένων κεριών στη συσκευή) ----------
+function loadCache(sym) {
+  try {
+    const rows = JSON.parse(localStorage.getItem("k21_" + sym) || "null");
+    if (!Array.isArray(rows) || rows.length <= WARMUP || rows[0][0] !== START_MS) return [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!Array.isArray(r) || r.length !== 5 || !r.every(Number.isFinite)) return [];
+      if (i < rows.length - 1 && rows[i + 1][0] - r[0] !== DAY) return [];
+    }
+    return rows;
+  } catch (e) { return []; }
+}
+async function klines(sym, note) {
+  const rows = loadCache(sym), nw = [];
+  let start = rows.length ? rows[rows.length - 1][0] : START_MS;  // ξαναζητά και το τελευταίο αποθηκευμένο κερί
+  try {
+    for (let page = 1; ; page++) {
+      note(sym, page);
+      const r = await fetch("https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "USDT&interval=1d&limit=1000&startTime=" + start, {cache: "no-store"});
+      if (!r.ok) throw new Error("Binance " + r.status);
+      const k = await r.json();
+      for (const x of k) {
+        const row = [+x[0], +x[1], +x[2], +x[3], +x[4]];
+        if (!row.every(Number.isFinite)) throw new Error("μη έγκυρο κερί");
+        nw.push(row);
+      }
+      if (k.length < 1000) break;
+      start = k[k.length - 1][0] + 1;
+    }
+    if (!nw.length) throw new Error("Το Binance δεν έδωσε κεριά για " + sym);
+  } catch (e) {
+    if (rows.length) return {rows, openMs: Infinity, offline: true};  // χωρίς σύνδεση: μόνο τα αποθηκευμένα (κλεισμένα) κεριά
+    throw e;
+  }
+  const openMs = nw[nw.length - 1][0];  // το τελευταίο κερί της απάντησης είναι το ανοιχτό
+  const m = new Map();
+  for (const r of rows) m.set(r[0], r);
+  for (const r of nw) m.set(r[0], r);
+  const out = [...m.keys()].sort((a, b) => a - b).map(t => m.get(t));
+  try { localStorage.setItem("k21_" + sym, JSON.stringify(out.filter(r => r[0] < openMs))); } catch (e) {}
+  return {rows: out, openMs, offline: false};
+}
+function ema(cl) {
+  const a = 2 / (EMA_N + 1), out = [];
+  let e = cl[0];
+  for (const c of cl) { e = c * a + e * (1 - a); out.push(e); }
+  return out;
+}
+function compute(got) {
+  const by = {}, openMs = {};
+  COINS.forEach((c, j) => { by[c] = new Map(got[j].rows.map(r => [r[0], r])); openMs[c] = got[j].openMs; });
+  const daysAll = [...by.BTC.keys()].filter(t => by.ETH.has(t)).sort((a, b) => a - b);
+  // κλεισμένη μέρα = κλεισμένο κερί ΚΑΙ στα δύο νομίσματα
+  const days = daysAll.filter(t => COINS.every(c => by[c].get(t)[0] < openMs[c]));
+  const liveDay = daysAll.length && daysAll[daysAll.length - 1] !== days[days.length - 1] ? daysAll[daysAll.length - 1] : null;
+  if (days.length < WARMUP + 5) throw new Error("Λίγα δεδομένα από το Binance");
+  const n = days.length, o = {}, h = {}, l = {}, px = {}, em = {}, live = {};
+  for (const c of COINS) {
+    const rr = days.map(t => by[c].get(t));
+    o[c] = rr.map(r => r[1]); h[c] = rr.map(r => r[2]); l[c] = rr.map(r => r[3]); px[c] = rr.map(r => r[4]);
+    em[c] = ema(px[c]);
+    live[c] = liveDay ? by[c].get(liveDay)[4] : px[c][n - 1];
+  }
+  const want = {BTC: px.BTC.map((v, i) => i >= WARMUP && v > em.BTC[i])};
+  want.ETH = px.ETH.map((v, i) => i >= WARMUP && v > em.ETH[i] && want.BTC[i]);
+  return {days, o, h, l, px, em, want, live, liveDay, by, offline: got.some(g => g.offline)};
+}
+function simulate(px, want, s) {  // από τη μέρα s με μετρητά· αγορά/πώληση στο κλείσιμο της μέρας του σήματος
+  let cash = 1, units = 0, entry = null;
+  const trades = [], eq = [], held = [];
+  for (let i = s; i < px.length; i++) {
+    if (want[i] && units === 0) { units = cash * (1 - COST) / px[i]; entry = [i, cash]; cash = 0; }
+    else if (!want[i] && units > 0) { cash = units * px[i] * (1 - COST); trades.push({i0: entry[0], i1: i, pnl: cash / entry[1] - 1}); units = 0; entry = null; }
+    eq.push(units === 0 ? cash : units * px[i]);
+    held.push(units > 0);
+  }
+  let peak = 1, mdd = 0;
+  for (const v of eq) { peak = Math.max(peak, v); mdd = Math.max(mdd, 1 - v / peak); }
+  const spans = held.slice(0, -1);
+  return {total: eq[eq.length - 1] - 1, mdd, trades, open: entry,
+          inside: spans.length ? spans.filter(Boolean).length / spans.length : null, hold: (1 - COST) * px[px.length - 1] / px[s] - 1};
+}
+
+// ---------- πίνακες ----------
+function statusHtml(d, c) {
+  const dec = c === "BTC" ? 0 : 2, n = d.days.length;
+  const lvl = {BTC: d.em.BTC[n - 1], ETH: d.em.ETH[n - 1]};  // όριο για το σημερινό κλείσιμο = ο 21 EMA ως το χθεσινό κλείσιμο
+  const now = d.live, inside = d.want[c][n - 1];
+  const above = {BTC: now.BTC > lvl.BTC, ETH: now.ETH > lvl.ETH};
+  const would = above[c] && (c === "BTC" || above.BTC);
+  const rows = [], row = (a, b, cls = "") => rows.push(`<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`);
+  row("Κανόνας A τώρα", `<span class="badge ${inside ? "in" : "out"}">${inside ? "ΜΕΣΑ" : "ΕΚΤΟΣ"}</span>`);
+  const hasLive = d.liveDay !== null;
+  row(hasLive ? "Τιμή τώρα" : "Τελευταίο κλείσιμο (" + dmy(d.days[n - 1]).slice(0, 5) + ")", gr(now[c], dec) + " $");
+  row("21 EMA (όριο για το σημερινό κλείσιμο)", `${gr(lvl[c], 2)} $ <span class="dim">(${pct(lvl[c] / now[c] - 1)} από την τιμή)</span>`);
+  if (inside) {
+    let t = `ημερήσιο κλείσιμο <b>στο ή κάτω από ${gr(lvl[c], 2)} $</b>`;
+    if (c === "ETH") t += ` <b>ή</b> BTC στο ή κάτω από ${gr(lvl.BTC, 2)} $`;
+    row("ΒΓΑΙΝΕΙΣ αν", t, "exit");
+  } else {
+    let t = `ημερήσιο κλείσιμο <b>πάνω από ${gr(lvl[c], 2)} $</b>`;
+    if (c === "ETH") t += ` <b>και</b> BTC πάνω από ${gr(lvl.BTC, 2)} $ <span class="dim">(BTC τώρα ${gr(now.BTC, 0)}: ${above.BTC ? "ναι" : "όχι"})</span>`;
+    row("ΜΠΑΙΝΕΙΣ αν", t, "entry");
+  }
+  const sig = would && !inside ? '<span class="up">ΑΓΟΡΑ</span>' : (!would && inside ? '<span class="down">ΕΞΟΔΟΣ</span>' : "καμία αλλαγή");
+  if (hasLive) row("Αν το κερί έκλεινε τώρα", sig + ' <span class="dim">(προσωρινό)</span>');
+  row("Επόμενο κλείσιμο κεριού", athens((Math.floor(Date.now() / DAY) + 1) * DAY, false) + " ώρα Ελλάδας");
+  return `<table class="status">${rows.join("")}</table>`;
+}
+function statsHtml(d) {
+  const days = d.days, out = [], wins = [];
+  out.push("<table class='stats'><tr><th>Περίοδος</th><th>Νόμισμα</th><th>Κανόνας A</th><th>ανά έτος</th><th>Μέγ. πτώση</th>" +
+           "<th>Συναλλαγές</th><th>Κερδοφόρες</th><th>Χρόνος μέσα</th><th>Απλό κράτημα</th></tr>");
+  for (const [name, start] of PERIODS) {
+    const sd = Date.parse(start + "T00:00:00Z"), i0 = days.findIndex(t => t >= sd);
+    if (i0 < 0) continue;
+    const s = Math.max(i0, WARMUP), yrs = (days[days.length - 1] - days[s]) / DAY / 365.25;
+    for (const c of COINS) {
+      const r = simulate(d.px[c], d.want[c], s), tr = r.trades, w = tr.filter(t => t.pnl > 0).length;
+      if (name === PERIODS[0][0] && tr.length) wins.push(`${c} ${w} από ${tr.length} (${gr(100 * w / tr.length, 0)}%)`);
+      const cagr = yrs >= 1 ? pct(Math.pow(1 + r.total, 1 / yrs) - 1) : "—";
+      out.push(`<tr><td>${name}</td><td>${c}</td><td class="${r.total >= 0 ? "up" : "down"}">${pct(r.total, Math.abs(r.total) >= 1 ? 0 : 1)}</td><td>${cagr}</td>` +
+        `<td>${gr(r.mdd * 100, 0)}%</td><td>${tr.length}</td><td>${tr.length ? gr(100 * w / tr.length, 0) + "%" : "—"}</td>` +
+        `<td>${r.inside !== null ? gr(r.inside * 100, 0) + "%" : "—"}</td><td class="${r.hold >= 0 ? "up" : "down"}">${pct(r.hold, Math.abs(r.hold) >= 1 ? 0 : 1)}</td></tr>`);
+    }
+  }
+  out.push("</table>");
+  return [out.join(""), wins.join(", ")];
+}
+function tradesHtml(d, c, k = 8) {
+  const days = d.days, px = d.px[c], dec = c === "BTC" ? 0 : 2, last = days[days.length - 1];
+  const r = simulate(px, d.want[c], WARMUP), rows = [];
+  if (r.open) {
+    const i0 = r.open[0], v = (1 - COST) * d.live[c] / px[i0] - 1;
+    rows.push(`<tr><td>${dmy(days[i0])}</td><td>${gr(px[i0], dec)}</td><td>ανοιχτή</td><td>—</td><td class="${v >= 0 ? "up" : "down"}">${pct(v)}</td><td>${Math.round((last - days[i0]) / DAY)}</td></tr>`);
+  }
+  for (const t of r.trades.slice(-k).reverse())
+    rows.push(`<tr><td>${dmy(days[t.i0])}</td><td>${gr(px[t.i0], dec)}</td><td>${dmy(days[t.i1])}</td><td>${gr(px[t.i1], dec)}</td>` +
+      `<td class="${t.pnl > 0 ? "up" : "down"}">${pct(t.pnl)}</td><td>${Math.round((days[t.i1] - days[t.i0]) / DAY)}</td></tr>`);
+  return `<table class="stats trades"><tr><th>Αγορά</th><th>Τιμή</th><th>Πώληση</th><th>Τιμή</th><th>Αποτέλεσμα</th><th>Μέρες</th></tr>${rows.join("")}</table>`;
+}
+function chartData(d) {
+  const out = {}, a = 2 / (EMA_N + 1);
+  for (const c of COINS) {
+    const t = d.days.map(x => dmy(x, true));
+    const o = d.o[c].slice(), h = d.h[c].slice(), l = d.l[c].slice(), cl = d.px[c].slice(), e = d.em[c].slice();
+    const p = d.want[c].map(w => w ? 1 : 0);
+    if (d.liveDay !== null) {
+      const x = d.by[c].get(d.liveDay);
+      t.push(dmy(d.liveDay, true)); o.push(x[1]); h.push(x[2]); l.push(x[3]); cl.push(x[4]);
+      e.push(x[4] * a + e[e.length - 1] * (1 - a));
+      p.push(p[p.length - 1]);  // καμία απόφαση πριν κλείσει το κερί
+    }
+    out[c] = {t, o, h, l, c: cl, e, p, live: d.liveDay !== null ? 1 : 0, dec: c === "BTC" ? 0 : 2};
+  }
+  return out;
+}
+
+// ---------- γράφημα ----------
+const NS = "http://www.w3.org/2000/svg";
+let D = null;
+const span = {};
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceTicks(lo, hi, log) {
+  const out = [];
+  if (log) {
+    for (let k = Math.floor(Math.log10(lo)); k <= Math.ceil(Math.log10(hi)); k++)
+      for (const m of [1, 2, 5]) { const v = m * Math.pow(10, k); if (v >= lo && v <= hi) out.push(v); }
+    if (out.length >= 3) return out;
+    out.length = 0;
+  }
+  const raw = (hi - lo) / 6, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || raw;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  return out;
+}
+function draw(coin) {
+  const d = D[coin], n = span[coin], N = d.t.length, a = Math.max(0, N - n), m = N - a;
+  const svg = $("svg-" + coin), info = $("info-" + coin);
+  const W = Math.max(280, Math.round(svg.parentNode.clientWidth || 340)), narrow = W < 600;
+  const H = Math.round(Math.min(440, Math.max(250, W * (narrow ? 0.95 : 0.44))));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.style.height = H + "px";
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const fs = narrow ? 11 : 12, L = 6, R = narrow ? 64 : 84, T = 12, B = 24, step = (W - L - R) / m;
+  const log = m > 400, candles = m <= 400;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = a; i < N; i++) { const ev = (d.live && i === N - 1) ? d.e[N - 2] : d.e[i]; lo = Math.min(lo, candles ? d.l[i] : d.c[i], ev); hi = Math.max(hi, candles ? d.h[i] : d.c[i], ev); }
+  if (log) { lo /= 1.06; hi *= 1.06; } else { const pad = (hi - lo) * 0.06 || hi * 0.01; lo -= pad; hi += pad; }
+  const f = v => log ? Math.log(v) : v;
+  const X = i => L + (i - a + 0.5) * step;
+  const Y = v => T + (f(hi) - f(v)) / (f(hi) - f(lo)) * (H - T - B);
+  // ζώνες «μέσα»
+  let s = -1;
+  for (let i = a; i <= N; i++) {
+    const on = i < N && d.p[i] === 1;
+    if (on && s < 0) s = i;
+    if (!on && s >= 0) {
+      const x0 = (s === a && a > 0 && d.p[a - 1] === 1) ? L : X(s), x1 = i < N ? X(i) : W - R;
+      el("rect", {x: x0, y: T, width: Math.max(1, x1 - x0), height: H - T - B, fill: "rgba(38,210,140,0.10)"}, svg);
+      s = -1;
+    }
+  }
+  // άξονες
+  for (const v of niceTicks(lo, hi, log)) {
+    const y = Y(v);
+    el("line", {x1: L, x2: W - R, y1: y, y2: y, stroke: "#22304e", "stroke-width": 1}, svg);
+    el("text", {x: W - R + 5, y: y + 4, fill: "#93a1bd", "font-size": fs}, svg, gr(v, v < 10 ? 2 : 0));
+  }
+  const qLim = narrow ? 120 : 250, yLim = narrow ? 500 : 800;
+  let last = "";
+  for (let i = a; i < N; i++) {
+    const mm = d.t[i].slice(3, 5), yy = d.t[i].slice(6), key = m > yLim ? yy : (m > qLim && (+mm - 1) % 3 ? last : mm + "/" + yy.slice(2));
+    if (key !== last && i > a && d.t[i].slice(0, 2) === "01") {
+      el("line", {x1: X(i), x2: X(i), y1: T, y2: H - B, stroke: "#1b2742", "stroke-width": 1}, svg);
+      el("text", {x: X(i), y: H - 7, fill: "#93a1bd", "font-size": fs, "text-anchor": "middle"}, svg, key);
+    }
+    if (d.t[i].slice(0, 2) === "01") last = key;
+  }
+  // τιμή
+  if (candles) {
+    const w = Math.max(1, step * 0.68);
+    for (let i = a; i < N; i++) {
+      const up = d.c[i] >= d.o[i], col = up ? "#26d28c" : "#f05c5c", op = (d.live && i === N - 1) ? 0.55 : 1;
+      el("line", {x1: X(i), x2: X(i), y1: Y(d.h[i]), y2: Y(d.l[i]), stroke: col, "stroke-width": 1, opacity: op}, svg);
+      const y0 = Y(Math.max(d.o[i], d.c[i])), y1 = Y(Math.min(d.o[i], d.c[i]));
+      el("rect", {x: X(i) - w / 2, y: y0, width: w, height: Math.max(1, y1 - y0), fill: col, opacity: op}, svg);
+    }
+  } else {
+    let p = "";
+    for (let i = a; i < N; i++) p += (i === a ? "M" : "L") + X(i).toFixed(1) + "," + Y(d.c[i]).toFixed(1);
+    el("path", {d: p, fill: "none", stroke: "#c9d4ea", "stroke-width": 1.2}, svg);
+  }
+  // 21 EMA ως το τελευταίο κλεισμένο κερί + διακεκομμένη = όριο για το σημερινό κλείσιμο
+  const NC = N - (d.live ? 1 : 0), lvl = d.e[NC - 1];
+  let pe = "";
+  for (let i = a; i < NC; i++) pe += (i === a ? "M" : "L") + X(i).toFixed(1) + "," + Y(d.e[i]).toFixed(1);
+  el("path", {d: pe, fill: "none", stroke: "#ffbe3c", "stroke-width": 2}, svg);
+  el("line", {x1: X(Math.max(a, NC - 1)), x2: W - R, y1: Y(lvl), y2: Y(lvl), stroke: "#ffbe3c", "stroke-width": 1.5, "stroke-dasharray": "5,4"}, svg);
+  // σημάδια αγοράς / πώλησης
+  const k = m > yLim ? 3.5 : (narrow ? 5 : 7);
+  for (let i = Math.max(a, 1); i < N; i++) {
+    if (d.p[i] === d.p[i - 1]) continue;
+    const x = X(i);
+    if (d.p[i] === 1) { const y = Y(candles ? d.l[i] : d.c[i]) + 5; el("path", {d: `M${x},${y}l${k},${k * 1.6}h${-2 * k}z`, fill: "#26d28c"}, svg); }
+    else { const y = Y(candles ? d.h[i] : d.c[i]) - 5; el("path", {d: `M${x},${y}l${k},${-k * 1.6}h${-2 * k}z`, fill: "#f05c5c"}, svg); }
+  }
+  // ετικέτες τιμής και ορίου στα δεξιά
+  const lp = d.c[N - 1], le = lvl;
+  el("line", {x1: L, x2: W - R, y1: Y(lp), y2: Y(lp), stroke: "#c9d4ea", "stroke-width": 1, "stroke-dasharray": "3,4", opacity: 0.6}, svg);
+  let yp = Y(lp), ye = Y(le);
+  if (Math.abs(yp - ye) < 18) { const mid = (yp + ye) / 2; if (yp < ye) { yp = mid - 9; ye = mid + 9; } else { ye = mid - 9; yp = mid + 9; } }
+  el("rect", {x: W - R + 2, y: yp - 9, width: R - 4, height: 18, rx: 4, fill: "#c9d4ea"}, svg);
+  el("text", {x: W - R + 5, y: yp + 4, fill: "#0f1626", "font-size": fs, "font-weight": 700}, svg, gr(lp, d.dec));
+  el("rect", {x: W - R + 2, y: ye - 9, width: R - 4, height: 18, rx: 4, fill: "#ffbe3c"}, svg);
+  el("text", {x: W - R + 5, y: ye + 4, fill: "#1a1300", "font-size": fs, "font-weight": 700}, svg, gr(le, d.dec));
+  // άγγιγμα / ποντίκι: λεπτομέρειες της μέρας
+  const cross = el("line", {x1: 0, x2: 0, y1: T, y2: H - B, stroke: "#93a1bd", "stroke-width": 1, visibility: "hidden"}, svg);
+  const show = i => {
+    const live = d.live && i === N - 1;
+    info.textContent = d.t[i] + (live ? " (κερί ανοιχτό)" : "") + " · Άνοιγμα " + gr(d.o[i], d.dec) + " · Υψηλό " + gr(d.h[i], d.dec) +
+      " · Χαμηλό " + gr(d.l[i], d.dec) + " · " + (live ? "Τιμή τώρα " : "Κλείσιμο ") + gr(d.c[i], d.dec) + " · " +
+      (live ? "όριο 21 EMA " + gr(d.e[i - 1], 2) : "21 EMA " + gr(d.e[i], 2)) + " · Κανόνας: " + (d.p[i] ? "ΜΕΣΑ" : "ΕΚΤΟΣ");
+  };
+  const pick = ev => {
+    const r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * W;
+    const i = Math.min(N - 1, Math.max(a, a + Math.floor((vx - L) / step)));
+    cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
+    show(i);
+  };
+  svg.onpointerdown = pick;
+  svg.onpointermove = pick;
+  svg.onpointerleave = ev => { if (ev.pointerType === "mouse") { cross.setAttribute("visibility", "hidden"); show(N - 1); } };
+  show(N - 1);
+}
+const BUTTONS = [[90, "3 μήνες"], [180, "6 μήνες"], [365, "1 χρόνος"], [1095, "3 χρόνια"], [100000, "Όλα"]];
+function coinCard(d, c) {
+  if (!span[c]) span[c] = window.innerWidth < 600 ? 90 : 180;
+  const btns = BUTTONS.map(([n, t]) => `<button type="button" data-n="${n}"${n === span[c] ? ' class="on"' : ""}>${t}</button>`).join("");
+  return `<div class="card"><h2>${NAMES[c]}</h2><div class="grid">
+<div class="g-st">${statusHtml(d, c)}</div>
+<div class="g-ch"><div class="bar" id="bar-${c}">${btns}</div><div class="info" id="info-${c}"></div>
+<div class="fig"><svg id="svg-${c}" role="img" aria-label="Γράφημα ${c} με 21 EMA"></svg></div>
+<div class="legend"><span><i style="background:#ffbe3c"></i>21 EMA · διακεκομμένη = όριο για το σημερινό κλείσιμο</span>
+<span><i style="background:rgba(38,210,140,.35)"></i>κανόνας ΜΕΣΑ</span><span><span class="up">▲</span> αγορά</span><span><span class="down">▼</span> πώληση</span></div></div>
+<div class="g-tr"><h3 style="margin-top:0">Τελευταίες συναλλαγές του κανόνα (με κόστος 0,15%)</h3><div class="scroll">${tradesHtml(d, c)}</div></div>
+</div></div>`;
+}
+
+// ---------- φόρτωση ----------
+let MADE = 0, busy = false, lastW = 0;
+function stale() {
+  const b = $("stale");
+  if (!MADE) return;
+  const min = (Date.now() - MADE) / 60000;
+  if (min < 30) { b.style.display = "none"; return; }
+  const age = min >= 2880 ? Math.floor(min / 1440) + " μέρες" : min >= 120 ? Math.floor(min / 60) + " ώρες" : Math.floor(min) + " λεπτά";
+  b.textContent = "Προσοχή: οι τιμές είναι παλιές (πριν από " + age + "). Τα όρια μπορεί να έχουν αλλάξει — πάτα Ανανέωση.";
+  b.style.display = "block";
+}
+async function load() {
+  if (busy) return;
+  busy = true;
+  const btn = $("refresh"), msg = $("msg");
+  btn.disabled = true; btn.textContent = "…";
+  const prog = {};
+  const note = (sym, page) => { prog[sym] = page; if (!D) msg.textContent = "Φορτώνω τα ημερήσια κεριά από το Binance… " + COINS.map(c => c + " " + (prog[c] || 0)).join(" · "); };
+  try {
+    const got = await Promise.all(COINS.map(c => klines(c, note)));
+    const d = compute(got);
+    if (!d.offline) { MADE = Date.now(); try { localStorage.setItem("k21_ts", String(MADE)); } catch (e) {} }
+    else { MADE = +(localStorage.getItem("k21_ts") || 0) || 1; }
+    D = chartData(d);
+    $("coins").innerHTML = COINS.map(c => coinCard(d, c)).join("");
+    const [st, wins] = statsHtml(d);
+    $("stats").innerHTML = st; $("wins").textContent = wins; $("statsCard").hidden = false;
+    $("upd").textContent = (d.offline ? "Χωρίς σύνδεση — αποθηκευμένα δεδομένα ως το κλείσιμο " + dmy(d.days[d.days.length - 1]) : "Ενημέρωση: " + athens(MADE, true) + " ώρα Ελλάδας") +
+      " · δεδομένα Binance · spot, χωρίς μόχλευση, χωρίς stop · μόνο γράφημα, δεν κάνει συναλλαγές";
+    msg.hidden = true;
+    for (const c of COINS) {
+      const bar = $("bar-" + c);
+      bar.querySelectorAll("button").forEach(b => b.onclick = () => {
+        bar.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+        b.classList.add("on"); span[c] = +b.dataset.n; draw(c);
+      });
+      draw(c);
+    }
+    lastW = window.innerWidth;
+    stale();
+  } catch (e) {
+    msg.hidden = false;
+    msg.textContent = "Δεν ήρθαν δεδομένα από το Binance (" + (e && e.message ? e.message : e) + "). Έλεγξε τη σύνδεση και πάτα Ανανέωση." +
+      (D ? " Παρακάτω η τελευταία εικόνα." : "");
+  } finally {
+    busy = false; btn.disabled = false; btn.textContent = "Ανανέωση";
+  }
+}
+$("refresh").onclick = load;
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - MADE > 5 * 60000) load(); });
+setInterval(() => { stale(); if (!document.hidden && Date.now() - MADE > 5 * 60000) load(); }, 60000);
+let rz = 0;
+window.addEventListener("resize", () => {
+  cancelAnimationFrame(rz);
+  rz = requestAnimationFrame(() => { if (D && window.innerWidth !== lastW) { lastW = window.innerWidth; for (const c of COINS) draw(c); } });
+});
+load();
+}
+</script></body></html>
